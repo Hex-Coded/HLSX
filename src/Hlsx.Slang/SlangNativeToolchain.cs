@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 namespace ShaderUI.Core.Compilation.Slang;
 
 public static class SlangNativeToolchain
@@ -33,7 +34,7 @@ public static class SlangNativeToolchain
         string runtimeDirectory = RuntimeDirectory;
         yield return runtimeDirectory;
         string applicationDirectory = GetRuntimeDirectory(AppContext.BaseDirectory);
-        if(!string.Equals(runtimeDirectory, applicationDirectory, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if(!string.Equals(runtimeDirectory, applicationDirectory, RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             yield return applicationDirectory;
     }
 
@@ -56,7 +57,7 @@ public static class SlangNativeToolchain
         if(configured is not null)
             return configured;
 
-        string name = OperatingSystem.IsWindows() ? "slangc.exe" : "slangc";
+        string name = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "slangc.exe" : "slangc";
         foreach(string directory in GetBundledRuntimeDirectories())
         {
             string bundled = Path.Combine(directory, name);
@@ -70,20 +71,23 @@ public static class SlangNativeToolchain
     // DXC is required only for DXIL; hosts can supply it separately.
     public static string? FindDxcDirectory(string slangLibraryPath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slangLibraryPath);
+        if(slangLibraryPath is null)
+            throw new ArgumentNullException(nameof(slangLibraryPath));
+        if(string.IsNullOrWhiteSpace(slangLibraryPath))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(slangLibraryPath));
         string? configured = Environment.GetEnvironmentVariable(DxcDirectoryEnvironmentVariable);
         string? directory = string.IsNullOrWhiteSpace(configured) ? Path.GetDirectoryName(Path.GetFullPath(slangLibraryPath)) : Path.GetFullPath(configured);
         if(directory is null)
             return null;
         // Current DXC builds validate internally.
         string compiler;
-        if(OperatingSystem.IsWindows())
+        if(RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             compiler = "dxcompiler.dll";
-        else if(OperatingSystem.IsLinux())
+        else if(RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             compiler = "libdxcompiler.so";
         else
             return null;
-        if(OperatingSystem.IsLinux() && string.IsNullOrWhiteSpace(configured))
+        if(RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && string.IsNullOrWhiteSpace(configured))
         {
             string libraryDirectory = Path.Combine(directory, "lib");
             if(File.Exists(Path.Combine(libraryDirectory, compiler)))
@@ -101,10 +105,10 @@ public static class SlangNativeToolchain
         if(configured is not null && Path.GetDirectoryName(configured) is string configuredDirectory)
             directories = directories.Prepend(configuredDirectory);
 
-        string[] names = OperatingSystem.IsWindows()
+        string[] names = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
             ? ["slang.dll", "slang-compiler.dll"]
             : ["libslang.so", "libslang-compiler.so", $"libslang-compiler.so.{PinnedVersion}", $"libslang-compiler.so.0.{PinnedVersion}"];
-        foreach(string directory in directories.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+        foreach(string directory in directories.Distinct(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
         {
             foreach(string name in names)
             {

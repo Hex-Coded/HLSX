@@ -1,3 +1,4 @@
+using Hlsx.Interop;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -25,15 +26,15 @@ public sealed class SlangNativeRuntime
     SlangNativeRuntime(string libraryPath)
     {
         LibraryPath = Path.GetFullPath(libraryPath);
-        _libraryHandle = OperatingSystem.IsWindows() ? SlangNativeApi.LoadLibraryExW(LibraryPath, nint.Zero, SlangNativeApi.LoadLibrarySearchDllLoadDir | SlangNativeApi.LoadLibrarySearchDefaultDirs) : NativeLibrary.Load(LibraryPath);
-        if(_libraryHandle == nint.Zero)
+        _libraryHandle = NativeModule.LoadAbsolute(LibraryPath);
+        if(_libraryHandle == IntPtr.Zero)
         {
             int errorCode = Marshal.GetLastWin32Error();
             throw new InvalidOperationException(WindowsNativeLoadDiagnostics.ForLibraryFailure($"Failed to load native Slang library '{LibraryPath}' (Win32 error {errorCode}).", errorCode));
         }
         resourceLayoutReader = new(() => new SlangResourceLayoutReader(_libraryHandle));
         programLayoutReader = new(() => new SlangProgramLayoutReader(_libraryHandle));
-        nint initialGlobalSession = nint.Zero;
+        nint initialGlobalSession = IntPtr.Zero;
         try
         {
             SlangNativeApi.GetBuildTagStringDelegate getBuildTag = GetExport<SlangNativeApi.GetBuildTagStringDelegate>("spGetBuildTagString");
@@ -45,13 +46,13 @@ public sealed class SlangNativeRuntime
             initialGlobalSession = CreateGlobalSession(0);
             _createdGlobalSessionCount = 1;
             _availableGlobalSessions.Enqueue(initialGlobalSession);
-            initialGlobalSession = nint.Zero;
+            initialGlobalSession = IntPtr.Zero;
             _compileGate = new SemaphoreSlim(RuntimeLaneCount, RuntimeLaneCount);
         }
         catch
         {
             ReleaseOwned(initialGlobalSession);
-            NativeLibrary.Free(_libraryHandle);
+            NativeModule.Free(_libraryHandle);
             throw;
         }
     }
@@ -66,7 +67,10 @@ public sealed class SlangNativeRuntime
     }
     public static SlangNativeRuntime GetOrCreate(string libraryPath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(libraryPath);
+        if(libraryPath is null)
+            throw new ArgumentNullException(nameof(libraryPath));
+        if(string.IsNullOrWhiteSpace(libraryPath))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(libraryPath));
         string fullPath = Path.GetFullPath(libraryPath);
         lock(HostsGate)
         {
@@ -106,9 +110,12 @@ public sealed class SlangNativeRuntime
     public SlangNativeTextEmissionResult EmitComputeWgsl(string source, string entryPoint, SlangNativeSourceLanguage sourceLanguage) => EmitText(source, entryPoint, SlangNativeApi.ComputeStage, "compute", sourceLanguage, SlangNativeApi.BuildWgslSessionArguments(sourceLanguage), "WGSL");
     SlangNativeTextEmissionResult EmitText(string source, string entryPoint, uint stage, string stageName, SlangNativeSourceLanguage sourceLanguage, IReadOnlyList<string> arguments, string targetName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -122,7 +129,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -132,11 +139,14 @@ public sealed class SlangNativeRuntime
     public SlangNativeBinaryEmissionResult EmitComputeDxil(string source, string entryPoint, SlangNativeSourceLanguage sourceLanguage) => EmitDxil(source, entryPoint, SlangNativeApi.ComputeStage, "compute", sourceLanguage);
     SlangNativeBinaryEmissionResult EmitDxil(string source, string entryPoint, uint stage, string stageName, SlangNativeSourceLanguage sourceLanguage)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
         IReadOnlyList<string> arguments = SlangNativeApi.BuildDxilSessionArguments(sourceLanguage);
         string directory = RequireDxcDirectory();
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -149,14 +159,14 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
     }
     string RequireDxcDirectory()
     {
-        if(!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        if(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             throw new PlatformNotSupportedException("DXIL emission currently supports Windows and Linux DXC distributions.");
         return SlangNativeToolchain.FindDxcDirectory(LibraryPath)
             ?? throw new InvalidOperationException($"DXIL emission requires a compatible DXC compiler with validation support. Set {SlangNativeToolchain.DxcDirectoryEnvironmentVariable} to its native library directory, or install it beside the selected Slang runtime.");
@@ -178,15 +188,22 @@ public sealed class SlangNativeRuntime
 
     public SlangNativeGraphicsEmissionResult EmitGraphics(string source, string vertexEntryPoint, string fragmentEntryPoint, SlangNativeSourceLanguage sourceLanguage, SlangNativeGraphicsTarget target, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentException.ThrowIfNullOrWhiteSpace(vertexEntryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fragmentEntryPoint);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(vertexEntryPoint is null)
+            throw new ArgumentNullException(nameof(vertexEntryPoint));
+        if(string.IsNullOrWhiteSpace(vertexEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(vertexEntryPoint));
+        if(fragmentEntryPoint is null)
+            throw new ArgumentNullException(nameof(fragmentEntryPoint));
+        if(string.IsNullOrWhiteSpace(fragmentEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(fragmentEntryPoint));
         if(vertexEntryPoint == fragmentEntryPoint)
             throw new ArgumentException("Vertex and fragment entries must be distinct.", nameof(fragmentEntryPoint));
         IReadOnlyList<string> arguments = BuildGraphicsTargetArguments(sourceLanguage, target);
         string? dxcDirectory = target == SlangNativeGraphicsTarget.Dxil ? RequireDxcDirectory() : null;
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -220,7 +237,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -268,14 +285,18 @@ public sealed class SlangNativeRuntime
 
     SlangNativeResourceEmissionResult EmitResourceCode(string source, string entryPoint, SlangNativeSourceLanguage sourceLanguage, SlangNativeGraphicsTarget target, uint stage, string stageName, string? hlslProfile, bool strictLayout, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
         IReadOnlyList<string> arguments = target == SlangNativeGraphicsTarget.Hlsl && hlslProfile != null
             ? SlangNativeApi.BuildSessionArguments(hlslProfile, sourceLanguage)
             : BuildGraphicsTargetArguments(sourceLanguage, target);
         string? dxcDirectory = target == SlangNativeGraphicsTarget.Dxil ? RequireDxcDirectory() : null;
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -300,7 +321,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -309,9 +330,12 @@ public sealed class SlangNativeRuntime
     // WebGL consumes both stages of one linked program.
     public SlangNativeWebGlEmissionResult EmitWebGlSpirv(string source, string fragmentEntryPoint, string? vertexEntryPoint, int textureBindingShift, int samplerBindingShift)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fragmentEntryPoint);
+        if(fragmentEntryPoint is null)
+            throw new ArgumentNullException(nameof(fragmentEntryPoint));
+        if(string.IsNullOrWhiteSpace(fragmentEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(fragmentEntryPoint));
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -324,7 +348,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -332,11 +356,20 @@ public sealed class SlangNativeRuntime
     SlangNativeEmissionResult EmitHlsl(string hlsl, string entryPoint, string profile, uint stage, string stageName, SlangNativeSourceLanguage sourceLanguage)
     {
         hlsl ??= string.Empty;
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
-        ArgumentException.ThrowIfNullOrWhiteSpace(stageName);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
+        if(profile is null)
+            throw new ArgumentNullException(nameof(profile));
+        if(string.IsNullOrWhiteSpace(profile))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(profile));
+        if(stageName is null)
+            throw new ArgumentNullException(nameof(stageName));
+        if(string.IsNullOrWhiteSpace(stageName))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(stageName));
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -344,7 +377,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -352,10 +385,16 @@ public sealed class SlangNativeRuntime
     SlangNativeBinaryEmissionResult EmitSpirv(string source, string entryPoint, uint stage, string stageName, SlangNativeSourceLanguage sourceLanguage)
     {
         source ??= string.Empty;
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(stageName);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
+        if(stageName is null)
+            throw new ArgumentNullException(nameof(stageName));
+        if(string.IsNullOrWhiteSpace(stageName))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(stageName));
         _compileGate.Wait();
-        nint globalSession = nint.Zero;
+        nint globalSession = IntPtr.Zero;
         try
         {
             globalSession = RentGlobalSession();
@@ -363,7 +402,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(globalSession != nint.Zero)
+            if(globalSession != IntPtr.Zero)
                 _availableGlobalSessions.Enqueue(globalSession);
             _ = _compileGate.Release();
         }
@@ -391,7 +430,7 @@ public sealed class SlangNativeRuntime
     nint CreateGlobalSession(int laneIndex)
     {
         int result = _createGlobalSession(SlangNativeApi.ApiVersion, out nint globalSession);
-        if(result < 0 || globalSession == nint.Zero)
+        if(result < 0 || globalSession == IntPtr.Zero)
         {
             ReleaseOwned(globalSession);
             throw new InvalidOperationException($"slang_createGlobalSession failed for runtime lane {laneIndex} with {FormatResult(result)}.");
@@ -462,13 +501,13 @@ public sealed class SlangNativeRuntime
     SlangNativeCodeEmissionResult EmitCodeLocked(nint globalSession, string source, string entryPoint, uint stage, string stageName, SlangNativeSourceLanguage sourceLanguage, IReadOnlyList<string> sessionArguments, string targetName, string? vertexEntryPoint = null, bool restrictFileAccess = false, SlangNativeGraphicsTarget? resourceLayoutTarget = null, bool captureReflection = false)
     {
         StringBuilder diagnostics = new();
-        nint auxiliaryAllocation = nint.Zero;
-        nint session = nint.Zero;
-        nint module = nint.Zero;
-        nint entryPointComponent = nint.Zero;
-        nint vertexEntryPointComponent = nint.Zero;
-        nint composite = nint.Zero;
-        nint linked = nint.Zero;
+        nint auxiliaryAllocation = IntPtr.Zero;
+        nint session = IntPtr.Zero;
+        nint module = IntPtr.Zero;
+        nint entryPointComponent = IntPtr.Zero;
+        nint vertexEntryPointComponent = IntPtr.Zero;
+        nint composite = IntPtr.Zero;
+        nint linked = IntPtr.Zero;
         try
         {
             SlangNativeApi.SessionDesc sessionDesc = SlangNativeApi.SessionDesc.CreateForCommandLineParsing();
@@ -483,20 +522,20 @@ public sealed class SlangNativeRuntime
                 sessionDesc.FileSystem = SlangDenyFileSystem.Instance;
             SlangNativeApi.CreateSessionDelegate createSession = SlangNativeApi.GetMethod<SlangNativeApi.CreateSessionDelegate>(globalSession, SlangNativeApi.GlobalCreateSessionSlot);
             int createSessionResult = createSession(globalSession, ref sessionDesc, out session);
-            if(createSessionResult < 0 || session == nint.Zero)
+            if(createSessionResult < 0 || session == IntPtr.Zero)
                 return CodeFailure(diagnostics, $"Slang failed to create a {targetName} compilation session with {FormatResult(createSessionResult)}.");
-            nint loadDiagnostics = nint.Zero;
+            nint loadDiagnostics = IntPtr.Zero;
             module = LoadModule(session, source, stageName, sourceLanguage, out loadDiagnostics, addModuleDeclaration: !restrictFileAccess);
             AppendDiagnostics(diagnostics, loadDiagnostics);
-            if(module == nint.Zero)
+            if(module == IntPtr.Zero)
                 return CodeFailure(diagnostics, "Slang failed to load the shader module.");
             entryPointComponent = FindEntryPoint(module, entryPoint, stage, diagnostics);
-            if(entryPointComponent == nint.Zero)
+            if(entryPointComponent == IntPtr.Zero)
                 return CodeFailure(diagnostics, $"Slang failed to validate entry point '{entryPoint}'.");
             if(vertexEntryPoint is not null)
             {
                 vertexEntryPointComponent = FindEntryPoint(module, vertexEntryPoint, SlangNativeApi.VertexStage, diagnostics);
-                if(vertexEntryPointComponent == nint.Zero)
+                if(vertexEntryPointComponent == IntPtr.Zero)
                     return CodeFailure(diagnostics, $"Slang failed to validate entry point '{vertexEntryPoint}'.");
             }
             int componentCount = vertexEntryPoint is null ? 2 : 3;
@@ -508,10 +547,10 @@ public sealed class SlangNativeRuntime
                 if(vertexEntryPoint is not null)
                     Marshal.WriteIntPtr(components, 2 * IntPtr.Size, vertexEntryPointComponent);
                 SlangNativeApi.CreateCompositeComponentTypeDelegate createComposite = SlangNativeApi.GetMethod<SlangNativeApi.CreateCompositeComponentTypeDelegate>(session, SlangNativeApi.SessionCreateCompositeComponentTypeSlot);
-                nint compositeDiagnostics = nint.Zero;
+                nint compositeDiagnostics = IntPtr.Zero;
                 int compositeResult = createComposite(session, components, (nint)componentCount, out composite, out compositeDiagnostics);
                 AppendDiagnostics(diagnostics, compositeDiagnostics);
-                if(compositeResult < 0 || composite == nint.Zero)
+                if(compositeResult < 0 || composite == IntPtr.Zero)
                     return CodeFailure(diagnostics, $"Slang failed to compose the module and entry points with {FormatResult(compositeResult)}.");
             }
             finally
@@ -519,10 +558,10 @@ public sealed class SlangNativeRuntime
                 Marshal.FreeHGlobal(components);
             }
             SlangNativeApi.LinkDelegate link = SlangNativeApi.GetMethod<SlangNativeApi.LinkDelegate>(composite, SlangNativeApi.ComponentLinkSlot);
-            nint linkDiagnostics = nint.Zero;
+            nint linkDiagnostics = IntPtr.Zero;
             int linkResult = link(composite, out linked, out linkDiagnostics);
             AppendDiagnostics(diagnostics, linkDiagnostics);
-            if(linkResult < 0 || linked == nint.Zero)
+            if(linkResult < 0 || linked == IntPtr.Zero)
                 return CodeFailure(diagnostics, $"Slang failed to link the {stageName} program with {FormatResult(linkResult)}.");
             byte[]? bytes = ReadEntryPointCode(linked, 0, diagnostics);
             if(bytes is null)
@@ -547,7 +586,7 @@ public sealed class SlangNativeRuntime
         catch(Exception exception)
         {
             AppendLine(diagnostics, exception.Message);
-            return new SlangNativeCodeEmissionResult(false, null, WindowsNativeLoadDiagnostics.ForCompilerFailure(diagnostics.ToString().Trim(), OperatingSystem.IsWindows()));
+            return new SlangNativeCodeEmissionResult(false, null, WindowsNativeLoadDiagnostics.ForCompilerFailure(diagnostics.ToString().Trim(), RuntimeInformation.IsOSPlatform(OSPlatform.Windows)));
         }
         finally
         {
@@ -568,11 +607,11 @@ public sealed class SlangNativeRuntime
             SlangNativeApi.FindAndCheckEntryPointDelegate findAndCheck = SlangNativeApi.GetMethod<SlangNativeApi.FindAndCheckEntryPointDelegate>(module, SlangNativeApi.ModuleFindAndCheckEntryPointSlot);
             int result = findAndCheck(module, entryName, stage, out nint component, out nint messages);
             AppendDiagnostics(diagnostics, messages);
-            if(result >= 0 && component != nint.Zero)
+            if(result >= 0 && component != IntPtr.Zero)
                 return component;
             ReleaseOwned(component);
             AppendLine(diagnostics, $"Slang entry point validation failed with {FormatResult(result)}.");
-            return nint.Zero;
+            return IntPtr.Zero;
         }
         finally { Marshal.FreeCoTaskMem(entryName); }
     }
@@ -580,12 +619,12 @@ public sealed class SlangNativeRuntime
     static byte[]? ReadEntryPointCode(nint linked, int index, StringBuilder diagnostics)
     {
         SlangNativeApi.GetEntryPointCodeDelegate getCode = SlangNativeApi.GetMethod<SlangNativeApi.GetEntryPointCodeDelegate>(linked, SlangNativeApi.ComponentGetEntryPointCodeSlot);
-        nint code = nint.Zero;
+        nint code = IntPtr.Zero;
         try
         {
             int result = getCode(linked, index, 0, out code, out nint messages);
             AppendDiagnostics(diagnostics, messages);
-            if(result < 0 || code == nint.Zero)
+            if(result < 0 || code == IntPtr.Zero)
             {
                 AppendLine(diagnostics, $"Slang code generation failed with {FormatResult(result)}.");
                 return null;
@@ -631,13 +670,13 @@ public sealed class SlangNativeRuntime
     }
     T GetExport<T>(string name) where T : Delegate
     {
-        nint address = NativeLibrary.GetExport(_libraryHandle, name);
+        nint address = NativeModule.GetExport(_libraryHandle, name);
         return Marshal.GetDelegateForFunctionPointer<T>(address);
     }
     static int WithUtf8Arguments(IReadOnlyList<string> arguments, Func<int, nint, int> action)
     {
         List<nint> strings = new(arguments.Count);
-        nint argv = nint.Zero;
+        nint argv = IntPtr.Zero;
         try
         {
             argv = Marshal.AllocHGlobal(checked(arguments.Count * IntPtr.Size));
@@ -651,7 +690,7 @@ public sealed class SlangNativeRuntime
         }
         finally
         {
-            if(argv != nint.Zero)
+            if(argv != IntPtr.Zero)
                 Marshal.FreeHGlobal(argv);
             for(int i = 0; i < strings.Count; i++)
                 Marshal.FreeCoTaskMem(strings[i]);
@@ -660,7 +699,7 @@ public sealed class SlangNativeRuntime
     static SlangNativeCodeEmissionResult CodeFailure(StringBuilder diagnostics, string message)
     {
         AppendLine(diagnostics, message);
-        return new SlangNativeCodeEmissionResult(false, null, WindowsNativeLoadDiagnostics.ForCompilerFailure(diagnostics.ToString().Trim(), OperatingSystem.IsWindows()));
+        return new SlangNativeCodeEmissionResult(false, null, WindowsNativeLoadDiagnostics.ForCompilerFailure(diagnostics.ToString().Trim(), RuntimeInformation.IsOSPlatform(OSPlatform.Windows)));
     }
     static string AppendDiagnostic(string diagnostics, string message)
     {
@@ -670,7 +709,7 @@ public sealed class SlangNativeRuntime
     }
     static void AppendDiagnostics(StringBuilder destination, nint blob)
     {
-        if(blob == nint.Zero)
+        if(blob == IntPtr.Zero)
             return;
         try
         {
@@ -693,13 +732,13 @@ public sealed class SlangNativeRuntime
     }
     static byte[] ReadBlobBytes(nint blob)
     {
-        if(blob == nint.Zero)
+        if(blob == IntPtr.Zero)
             return [];
         SlangNativeApi.GetBufferPointerDelegate getPointer = SlangNativeApi.GetMethod<SlangNativeApi.GetBufferPointerDelegate>(blob, SlangNativeApi.BlobGetBufferPointerSlot);
         SlangNativeApi.GetBufferSizeDelegate getSize = SlangNativeApi.GetMethod<SlangNativeApi.GetBufferSizeDelegate>(blob, SlangNativeApi.BlobGetBufferSizeSlot);
         nint pointer = getPointer(blob);
         nuint size = getSize(blob);
-        if(pointer == nint.Zero || size == 0)
+        if(pointer == IntPtr.Zero || size == 0)
             return [];
         if(size > int.MaxValue)
             throw new InvalidOperationException($"Slang returned an unexpectedly large blob ({size} bytes).");
@@ -709,7 +748,7 @@ public sealed class SlangNativeRuntime
     }
     static string ReadBlob(nint blob)
     {
-        if(blob == nint.Zero)
+        if(blob == IntPtr.Zero)
             return string.Empty;
         SlangNativeApi.GetBufferPointerDelegate getPointer =
             SlangNativeApi.GetMethod<SlangNativeApi.GetBufferPointerDelegate>(blob, SlangNativeApi.BlobGetBufferPointerSlot);
@@ -717,7 +756,7 @@ public sealed class SlangNativeRuntime
             SlangNativeApi.GetMethod<SlangNativeApi.GetBufferSizeDelegate>(blob, SlangNativeApi.BlobGetBufferSizeSlot);
         nint pointer = getPointer(blob);
         nuint size = getSize(blob);
-        if(pointer == nint.Zero || size == 0)
+        if(pointer == IntPtr.Zero || size == 0)
             return string.Empty;
         if(size > int.MaxValue)
             throw new InvalidOperationException($"Slang returned an unexpectedly large blob ({size} bytes).");
@@ -725,7 +764,7 @@ public sealed class SlangNativeRuntime
     }
     static void ReleaseOwned(nint instance)
     {
-        if(instance == nint.Zero)
+        if(instance == IntPtr.Zero)
             return;
         try
         {

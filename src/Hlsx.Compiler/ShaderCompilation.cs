@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Hlsx.Language.Analysis;
 using Hlsx.Language.AutoParams;
@@ -53,7 +54,7 @@ internal static class ShaderCompilation
 
     internal static byte[]? EmitPrepared(string preparedSource, ShaderTarget target, string entryPoint, HlsxCompilationContext context, bool captureResourceLayout = false)
     {
-        if(target == ShaderTarget.Dxbc && !OperatingSystem.IsWindows())
+        if(target == ShaderTarget.Dxbc && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             throw new PlatformNotSupportedException("DXBC emission requires the Windows D3DCompiler runtime.");
         SlangNativeRuntime runtime = SlangNativeRuntime.GetRequiredRuntime();
         ShaderStage stage = context.Stage;

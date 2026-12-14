@@ -12,8 +12,6 @@ internal static class SlangNativeApi
     internal const uint VertexStage = 1;
     internal const uint FragmentStage = 5;
     internal const uint ComputeStage = 6;
-    internal const uint LoadLibrarySearchDllLoadDir = 0x00000100;
-    internal const uint LoadLibrarySearchDefaultDirs = 0x00001000;
     internal const int UnknownReleaseSlot = 2;
     internal const int BlobGetBufferPointerSlot = 3;
     internal const int BlobGetBufferSizeSlot = 4;
@@ -27,7 +25,10 @@ internal static class SlangNativeApi
     internal const int ModuleFindAndCheckEntryPointSlot = 25;
     internal static IReadOnlyList<string> BuildSessionArguments(string profile, SlangNativeSourceLanguage sourceLanguage)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        if(profile is null)
+            throw new ArgumentNullException(nameof(profile));
+        if(string.IsNullOrWhiteSpace(profile))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(profile));
         if(sourceLanguage == SlangNativeSourceLanguage.Slang)
         {
             return
@@ -147,15 +148,15 @@ internal static class SlangNativeApi
     }
     internal static T GetMethod<T>(nint instance, int slot) where T : Delegate
     {
-        if(instance == nint.Zero)
+        if(instance == IntPtr.Zero)
             throw new ArgumentException("Slang interface pointer is null.", nameof(instance));
         if(slot < 0)
             throw new ArgumentOutOfRangeException(nameof(slot));
         nint vtable = Marshal.ReadIntPtr(instance);
-        if(vtable == nint.Zero)
+        if(vtable == IntPtr.Zero)
             throw new InvalidOperationException("Slang interface has a null vtable.");
         nint method = Marshal.ReadIntPtr(vtable, checked(slot * IntPtr.Size));
-        if(method == nint.Zero)
+        if(method == IntPtr.Zero)
             throw new InvalidOperationException($"Slang interface vtable slot {slot} is null.");
         return Marshal.GetDelegateForFunctionPointer<T>(method);
     }
@@ -182,8 +183,6 @@ internal static class SlangNativeApi
             StructureSize = checked((nuint)Marshal.SizeOf<SessionDesc>())
         };
     }
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-    internal static extern nint LoadLibraryExW(string fileName, nint file, uint flags);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     internal delegate nint GetLayoutDelegate(nint component, nint targetIndex, out nint diagnostics);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

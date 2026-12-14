@@ -1,3 +1,4 @@
+using Hlsx.Interop;
 using System.Runtime.InteropServices;
 
 namespace Hlsx.Slang;
@@ -18,7 +19,7 @@ internal sealed class SlangProgramLayoutReader
 
     internal SlangProgramLayoutReader(nint library)
     {
-        T Load<T>(string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
+        T Load<T>(string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeModule.GetExport(library, name));
         globalCount = Load<Count>("spReflection_GetParameterCount");
         globalAt = Load<Index>("spReflection_GetParameterByIndex");
         globalScope = Load<Pointer>("spReflection_getGlobalParamsVarLayout");
@@ -125,7 +126,7 @@ internal sealed class SlangProgramLayoutReader
                 hasUniform |= categoryAt(layout, i) == SlangLayoutCategory.Uniform;
             var result = new SlangTypeLayout(typeKind, nativeType == 0 ? null : Text(typeName(nativeType)), numeric ? scalar(nativeType) : null,
                 numeric ? rows(nativeType) : null, numeric ? columns(nativeType) : null,
-                countElements == 0 ? null : Known(countElements), array && countElements == nuint.MaxValue,
+                countElements == 0 ? null : Known(countElements), array && countElements == (~(nuint)0),
                 hasUniform ? Known(size(layout, SlangLayoutCategory.Uniform)) : null,
                 hasUniform ? Known(stride(layout, SlangLayoutCategory.Uniform)) : null,
                 array && hasUniform ? Known(elementStride(layout, SlangLayoutCategory.Uniform)) : null,
@@ -140,7 +141,7 @@ internal sealed class SlangProgramLayoutReader
 
     static nint Required(nint value) => value != 0 ? value : throw new InvalidOperationException("Slang returned a null reflection object.");
     static string? Text(nint value) => value == 0 ? null : Marshal.PtrToStringUTF8(value);
-    static ulong? Known(nuint value) => value == nuint.MaxValue || value == nuint.MaxValue - 1 ? null : (ulong)value;
+    static ulong? Known(nuint value) => value == (~(nuint)0) || value == (~(nuint)0) - 1 ? null : (ulong)value;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate uint Count(nint value);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate nuint NativeCount(nint value);

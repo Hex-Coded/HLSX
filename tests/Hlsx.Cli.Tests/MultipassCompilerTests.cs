@@ -312,9 +312,9 @@ public sealed class MultipassCompilerTests
     static void VerifyNativeFailure(ShaderTarget target)
     {
         HlsxMultipassCompilationResult result = HlsxCompiler.CompileMultipass(Source.Replace("return intermediate.Load(int3(0, 0, 0));", "return missingVariable;", StringComparison.Ordinal), target);
-        Assert.False(result.Succeeded);
+        Assert.False(result.Succeeded, $"{target}: invalid multipass source unexpectedly compiled successfully.");
         Assert.Null(result.Program);
-        Assert.False(string.IsNullOrWhiteSpace(result.NativeDiagnostics));
+        Assert.False(string.IsNullOrWhiteSpace(result.NativeDiagnostics), $"{target}: {result.Status}: {string.Join(Environment.NewLine, result.Diagnostics.Select(diagnostic => diagnostic.Message))}");
     }
 
     [Fact]

@@ -1,12 +1,12 @@
+using System.Runtime.InteropServices;
 using ShaderUI.Core.Compilation.Slang;
-using Vortice.D3DCompiler;
 
 namespace Hlsx.Slang;
 
 /// <summary>Compiles prepared shader source to DXBC; does not create GPU resources.</summary>
 public static class SlangDxbcCompiler
 {
-    public const string EmitterIdentity = "Vortice.D3DCompiler.Compiler.Compile";
+    public const string EmitterIdentity = "d3dcompiler_47.D3DCompile";
 
     public static ReadOnlyMemory<byte> CompilePixel(string source, string entryPoint, string profile, int flags) => Compile(source, entryPoint, profile, flags, SlangNativeApi.FragmentStage);
 
@@ -18,18 +18,30 @@ public static class SlangDxbcCompiler
     public static ReadOnlyMemory<byte> CompileHlsl(string source, string entryPoint, string profile, int flags)
     {
         source ??= string.Empty;
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
-        if(!OperatingSystem.IsWindows())
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
+        if(profile is null)
+            throw new ArgumentNullException(nameof(profile));
+        if(string.IsNullOrWhiteSpace(profile))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(profile));
+        if(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             throw new PlatformNotSupportedException("DXBC emission requires the Windows D3DCompiler runtime.");
-        return Compiler.Compile(source, entryPoint, null, profile, (ShaderFlags)flags);
+        return D3dCompiler.Compile(source, entryPoint, profile, flags);
     }
 
     static ReadOnlyMemory<byte> Compile(string source, string entryPoint, string profile, int flags, uint stage)
     {
         source ??= string.Empty;
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
+        if(profile is null)
+            throw new ArgumentNullException(nameof(profile));
+        if(string.IsNullOrWhiteSpace(profile))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(profile));
 
         (string stageName, string profilePrefix) = stage switch
         {
@@ -40,7 +52,7 @@ public static class SlangDxbcCompiler
         };
         if(!profile.StartsWith(profilePrefix, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Native Slang {stageName} backend cannot compile non-{stageName} profile '{profile}'.");
-        if(!OperatingSystem.IsWindows())
+        if(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             throw new PlatformNotSupportedException("DXBC emission requires the Windows D3DCompiler runtime.");
 
         SlangNativeRuntime runtime = SlangNativeRuntime.GetRequiredRuntime();

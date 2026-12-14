@@ -1,3 +1,4 @@
+using Hlsx.Interop;
 using System.Runtime.InteropServices;
 using ShaderUI.Core.Compilation.Slang;
 
@@ -25,8 +26,9 @@ public static class DirectXReflectionReader
 
     static X ReadDxbc<X>(byte[] code, Func<DirectXShaderReflectionSnapshot, X> read)
     {
-        ArgumentNullException.ThrowIfNull(code);
-        if(!OperatingSystem.IsWindows())
+        if(code is null)
+            throw new ArgumentNullException(nameof(code));
+        if(!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             throw new PlatformNotSupportedException("DXBC reflection requires the Windows D3DCompiler runtime.");
         GCHandle pinned = GCHandle.Alloc(code, GCHandleType.Pinned);
         nint reflection = 0;
@@ -45,20 +47,19 @@ public static class DirectXReflectionReader
 
     public static DirectXShaderReflection ReadDxil(byte[] code, string slangLibraryPath)
     {
-        ArgumentNullException.ThrowIfNull(code);
+        if(code is null)
+            throw new ArgumentNullException(nameof(code));
         SlangDxilContainer.Validate(code);
         string directory = SlangNativeToolchain.FindDxcDirectory(slangLibraryPath) ?? throw new InvalidOperationException("DXIL reflection requires the configured DXC runtime.");
-        string path = Path.Combine(directory, OperatingSystem.IsWindows() ? "dxcompiler.dll" : "libdxcompiler.so");
-        nint library = OperatingSystem.IsWindows()
-            ? SlangNativeApi.LoadLibraryExW(path, 0, SlangNativeApi.LoadLibrarySearchDllLoadDir | SlangNativeApi.LoadLibrarySearchDefaultDirs)
-            : NativeLibrary.Load(path);
+        string path = Path.Combine(directory, RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "dxcompiler.dll" : "libdxcompiler.so");
+        nint library = NativeModule.LoadAbsolute(path);
         if(library == 0)
             throw new InvalidOperationException($"Could not load DXC for reflection: '{path}'.");
         nint utils = 0, reflection = 0;
         GCHandle pinned = default;
         try
         {
-            var create = Marshal.GetDelegateForFunctionPointer<CreateInstance>(NativeLibrary.GetExport(library, "DxcCreateInstance"));
+            var create = Marshal.GetDelegateForFunctionPointer<CreateInstance>(NativeModule.GetExport(library, "DxcCreateInstance"));
             Guid clsid = DxcUtilsClassId, iid = DxcUtilsId;
             Check(create(ref clsid, ref iid, out utils), "DxcCreateInstance(IDxcUtils)");
             pinned = GCHandle.Alloc(code, GCHandleType.Pinned);
@@ -77,7 +78,7 @@ public static class DirectXReflectionReader
                 {
                     if(pinned.IsAllocated)
                         pinned.Free();
-                    NativeLibrary.Free(library);
+                    NativeModule.Free(library);
                 }
             }
         }

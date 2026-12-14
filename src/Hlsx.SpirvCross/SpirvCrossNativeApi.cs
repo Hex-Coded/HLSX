@@ -1,13 +1,10 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
+using Hlsx.Interop;
 
 namespace Hlsx.SpirvCross;
 
-// Minimal binding to Khronos's public C API (spirv_cross_c.h). The context
-// owns all parsed IR, compiler objects, option objects, strings and remap arrays.
-internal static class SpirvCrossNativeApi
+internal sealed class SpirvCrossNativeApi
 {
-    const string Library = "hlsx-spirv-cross-c";
     const CallingConvention Convention = CallingConvention.Cdecl;
     internal const int GlslBackend = 1;
     internal const int TakeOwnership = 1;
@@ -15,33 +12,55 @@ internal static class SpirvCrossNativeApi
     internal const int GlslEs = 9 | 0x2000000;
 
     static readonly object LoadGate = new();
-    static IntPtr loadedLibrary;
+    static SpirvCrossNativeApi? loadedApi;
 
-    static SpirvCrossNativeApi() => NativeLibrary.SetDllImportResolver(typeof(SpirvCrossNativeApi).Assembly, Resolve);
-
-    static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    internal static SpirvCrossNativeApi GetRequired()
     {
-        if(name != Library)
-            return IntPtr.Zero;
         lock(LoadGate)
         {
-            if(loadedLibrary != IntPtr.Zero)
-                return loadedLibrary;
-            // Native package and upstream SDK builds may use different basenames.
-            // Keep one native library reference for the lifetime of this binding.
+            if(loadedApi is not null)
+                return loadedApi;
             foreach(string candidate in new[] { "spirv-cross", "spirv-cross-c-shared", "libspirv-cross", "libspirv-cross-c-shared", "spirv-cross-c", "libspirv-cross-c" })
             {
-                if(!NativeLibrary.TryLoad(candidate, assembly, searchPath ?? (DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories), out IntPtr handle))
+                if(!NativeModule.TryLoad(candidate, typeof(SpirvCrossNativeApi).Assembly, out nint handle))
                     continue;
-                if(NativeLibrary.TryGetExport(handle, "spvc_context_create", out _) && NativeLibrary.TryGetExport(handle, "spvc_compiler_get_combined_image_samplers", out _))
+                try
                 {
-                    loadedLibrary = handle;
-                    return loadedLibrary;
+                    loadedApi = new SpirvCrossNativeApi(handle);
+                    return loadedApi;
                 }
-                NativeLibrary.Free(handle);
+                catch(EntryPointNotFoundException)
+                {
+                    NativeModule.Free(handle);
+                }
+                catch
+                {
+                    NativeModule.Free(handle);
+                    throw;
+                }
             }
-            throw new DllNotFoundException("SPIRV-Cross C API native library is unavailable. Restore Silk.NET.SPIRV.Cross.Native and verify that its native assets support the current runtime architecture.");
+            throw new DllNotFoundException("SPIRV-Cross C API native library is unavailable or missing required exports. Restore Silk.NET.SPIRV.Cross.Native and verify that its native assets support the current runtime architecture.");
         }
+    }
+
+    SpirvCrossNativeApi(nint handle)
+    {
+        X Load<X>(string name) where X : Delegate => Marshal.GetDelegateForFunctionPointer<X>(NativeModule.GetExport(handle, name));
+        ContextCreate = Load<ContextCreateDelegate>("spvc_context_create");
+        ContextDestroy = Load<ContextDestroyDelegate>("spvc_context_destroy");
+        ContextGetLastErrorString = Load<ContextGetLastErrorStringDelegate>("spvc_context_get_last_error_string");
+        ContextParseSpirv = Load<ContextParseSpirvDelegate>("spvc_context_parse_spirv");
+        ContextCreateCompiler = Load<ContextCreateCompilerDelegate>("spvc_context_create_compiler");
+        CompilerCreateCompilerOptions = Load<CompilerCreateCompilerOptionsDelegate>("spvc_compiler_create_compiler_options");
+        CompilerOptionsSetUint = Load<CompilerOptionsSetUintDelegate>("spvc_compiler_options_set_uint");
+        CompilerOptionsSetBool = Load<CompilerOptionsSetBoolDelegate>("spvc_compiler_options_set_bool");
+        CompilerInstallCompilerOptions = Load<CompilerInstallCompilerOptionsDelegate>("spvc_compiler_install_compiler_options");
+        CompilerBuildDummySamplerForCombinedImages = Load<CompilerBuildDummySamplerForCombinedImagesDelegate>("spvc_compiler_build_dummy_sampler_for_combined_images");
+        CompilerBuildCombinedImageSamplers = Load<CompilerBuildCombinedImageSamplersDelegate>("spvc_compiler_build_combined_image_samplers");
+        CompilerGetCombinedImageSamplers = Load<CompilerGetCombinedImageSamplersDelegate>("spvc_compiler_get_combined_image_samplers");
+        CompilerSetName = Load<CompilerSetNameDelegate>("spvc_compiler_set_name");
+        CompilerCompile = Load<CompilerCompileDelegate>("spvc_compiler_compile");
+        // The successful module reference is retained for the lifetime of this binding.
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -52,18 +71,46 @@ internal static class SpirvCrossNativeApi
         internal readonly uint SamplerId;
     }
 
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_context_create(out IntPtr context);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern void spvc_context_destroy(IntPtr context);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern IntPtr spvc_context_get_last_error_string(IntPtr context);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_context_parse_spirv(IntPtr context, [In] uint[] words, nuint wordCount, out IntPtr ir);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_context_create_compiler(IntPtr context, int backend, IntPtr ir, int captureMode, out IntPtr compiler);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_create_compiler_options(IntPtr compiler, out IntPtr options);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_options_set_uint(IntPtr options, int option, uint value);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_options_set_bool(IntPtr options, int option, byte value);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_install_compiler_options(IntPtr compiler, IntPtr options);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_build_dummy_sampler_for_combined_images(IntPtr compiler, out uint samplerId);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_build_combined_image_samplers(IntPtr compiler);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_get_combined_image_samplers(IntPtr compiler, out IntPtr samplers, out nuint count);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern void spvc_compiler_set_name(IntPtr compiler, uint id, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
-    [DllImport(Library, CallingConvention = Convention, ExactSpelling = true)] internal static extern int spvc_compiler_compile(IntPtr compiler, out IntPtr source);
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int ContextCreateDelegate(out IntPtr context);
+    internal readonly ContextCreateDelegate ContextCreate;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate void ContextDestroyDelegate(IntPtr context);
+    internal readonly ContextDestroyDelegate ContextDestroy;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate IntPtr ContextGetLastErrorStringDelegate(IntPtr context);
+    internal readonly ContextGetLastErrorStringDelegate ContextGetLastErrorString;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int ContextParseSpirvDelegate(IntPtr context, [In] uint[] words, nuint wordCount, out IntPtr ir);
+    internal readonly ContextParseSpirvDelegate ContextParseSpirv;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int ContextCreateCompilerDelegate(IntPtr context, int backend, IntPtr ir, int captureMode, out IntPtr compiler);
+    internal readonly ContextCreateCompilerDelegate ContextCreateCompiler;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerCreateCompilerOptionsDelegate(IntPtr compiler, out IntPtr options);
+    internal readonly CompilerCreateCompilerOptionsDelegate CompilerCreateCompilerOptions;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerOptionsSetUintDelegate(IntPtr options, int option, uint value);
+    internal readonly CompilerOptionsSetUintDelegate CompilerOptionsSetUint;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerOptionsSetBoolDelegate(IntPtr options, int option, byte value);
+    internal readonly CompilerOptionsSetBoolDelegate CompilerOptionsSetBool;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerInstallCompilerOptionsDelegate(IntPtr compiler, IntPtr options);
+    internal readonly CompilerInstallCompilerOptionsDelegate CompilerInstallCompilerOptions;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerBuildDummySamplerForCombinedImagesDelegate(IntPtr compiler, out uint samplerId);
+    internal readonly CompilerBuildDummySamplerForCombinedImagesDelegate CompilerBuildDummySamplerForCombinedImages;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerBuildCombinedImageSamplersDelegate(IntPtr compiler);
+    internal readonly CompilerBuildCombinedImageSamplersDelegate CompilerBuildCombinedImageSamplers;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerGetCombinedImageSamplersDelegate(IntPtr compiler, out IntPtr samplers, out nuint count);
+    internal readonly CompilerGetCombinedImageSamplersDelegate CompilerGetCombinedImageSamplers;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate void CompilerSetNameDelegate(IntPtr compiler, uint id, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    internal readonly CompilerSetNameDelegate CompilerSetName;
+    [UnmanagedFunctionPointer(Convention)]
+    internal delegate int CompilerCompileDelegate(IntPtr compiler, out IntPtr source);
+    internal readonly CompilerCompileDelegate CompilerCompile;
 }

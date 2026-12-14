@@ -10,10 +10,14 @@ public static class HlsxPreparedWebGlCompiler
 {
     public static SlangNativeWebGlEmissionResult CompileSpirv(string source, string fragmentEntryPoint, string? vertexEntryPoint = null, string? slangLibraryPath = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fragmentEntryPoint);
-        if(vertexEntryPoint != null)
-            ArgumentException.ThrowIfNullOrWhiteSpace(vertexEntryPoint);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(fragmentEntryPoint is null)
+            throw new ArgumentNullException(nameof(fragmentEntryPoint));
+        if(string.IsNullOrWhiteSpace(fragmentEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(fragmentEntryPoint));
+        if(vertexEntryPoint != null && string.IsNullOrWhiteSpace(vertexEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(vertexEntryPoint));
         SlangNativeRuntime runtime = slangLibraryPath == null ? SlangNativeRuntime.GetRequiredRuntime() : SlangNativeRuntime.GetOrCreate(slangLibraryPath);
         return runtime.EmitWebGlSpirv(source, fragmentEntryPoint, vertexEntryPoint, HlsxWebGlBindingLayout.TextureBindingShift, HlsxWebGlBindingLayout.SamplerBindingShift);
     }
@@ -22,7 +26,8 @@ public static class HlsxPreparedWebGlCompiler
     /// The optional translator is a host/test strategy, not a second production implementation.</summary>
     public static SpirvToWebGlTranslation TranslateSpirv(byte[] fragmentSpirv, byte[]? vertexSpirv = null, ISpirvToWebGlTranslator? translator = null)
     {
-        ArgumentNullException.ThrowIfNull(fragmentSpirv);
+        if(fragmentSpirv is null)
+            throw new ArgumentNullException(nameof(fragmentSpirv));
         translator ??= new SpirvCrossSampledImageTranslator();
         SpirvToWebGlTranslation result = vertexSpirv == null ? translator.TranslateFragment(fragmentSpirv) : translator.TranslateVertexFragment(vertexSpirv, fragmentSpirv);
         if(!result.FragmentSource.Contains("#version 300 es", StringComparison.Ordinal) || (vertexSpirv != null && (result.VertexSource == null || !result.VertexSource.Contains("#version 300 es", StringComparison.Ordinal))))
