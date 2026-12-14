@@ -39,17 +39,17 @@ internal static class SlangDenyFileSystem
         return instance;
     }
 
-    static nint CastAs(nint self, ref Guid id) => id == Unknown || id == Castable || id == FileSystem ? self : nint.Zero;
+    static nint CastAs(nint self, ref Guid id) => id == Unknown || id == Castable || id == FileSystem ? self : IntPtr.Zero;
 
     static int QueryInterface(nint self, ref Guid id, out nint value)
     {
         value = CastAs(self, ref id);
-        return value != nint.Zero ? 0 : unchecked((int)0x80004002);
+        return value != IntPtr.Zero ? 0 : unchecked((int)0x80004002);
     }
 
     static int RejectFile(nint self, nint path, out nint blob)
     {
-        blob = nint.Zero;
+        blob = IntPtr.Zero;
         return unchecked((int)0x80004005);
     }
 }

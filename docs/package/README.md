@@ -8,12 +8,14 @@ HLSX extends Slang/HLSL with shader authoring annotations, runtime values, a sta
 | --- | --- |
 | Hlsx.Language | Portable source analysis and shader preparation (.NET Standard 2.1) |
 | Hlsx.Editor | Optional syntax classification and IntelliSense (.NET Standard 2.1) |
-| Hlsx.Compiler | Public compiler API (.NET 8 and .NET 10) |
-| Hlsx.Slang | Native compiler integration (.NET 8 and .NET 10) |
-| Hlsx.SpirvCross | SPIR-V translation for WebGL (.NET 8 and .NET 10) |
+| Hlsx.Compiler | Public compiler API (.NET Standard 2.1, .NET 8 and .NET 10) |
+| Hlsx.Slang | Native compiler integration (.NET Standard 2.1, .NET 8 and .NET 10) |
+| Hlsx.SpirvCross | SPIR-V translation for WebGL (.NET Standard 2.1, .NET 8 and .NET 10) |
 | Hlsx.Native.win-x64 / Hlsx.Native.linux-x64 | Platform-specific native compiler payloads |
 
 For native compilation, reference Hlsx.Compiler and the matching native runtime package from the same release. Hlsx.Language and Hlsx.Editor do not require a native compiler. SyntaxTools is a separate editor dependency.
+
+The Standard 2.1 compiler libraries are tested under modern .NET on Windows and Linux. Unity, Mono and IL2CPP runtime qualification is deferred. Native compiler support is separate from managed target framework support.
 
 ## Windows prerequisite
 

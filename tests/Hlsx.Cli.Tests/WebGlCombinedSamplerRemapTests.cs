@@ -31,6 +31,21 @@ public sealed class WebGlCombinedSamplerRemapTests
         Assert.Contains("texture(" + smooth.Name + ",", translation.FragmentSource);
     }
     [Fact]
+    public void ConcurrentCapturedTranslationsKeepIndependentContexts()
+    {
+        byte[] binary = Convert.FromBase64String(TwoSamplers);
+        SpirvCrossSampledImageTranslator translator = new();
+        var expected = translator.TranslateFragment(binary);
+        var results = new SpirvToWebGlTranslation[8];
+        Parallel.For(0, results.Length, index => results[index] = translator.TranslateFragment(binary));
+        foreach(var result in results)
+        {
+            Assert.Equal(expected.FragmentSource, result.FragmentSource);
+            Assert.Equal(expected.FragmentSampledImages.ToArray(), result.FragmentSampledImages.ToArray());
+        }
+    }
+
+    [Fact]
     public void CapturedMeshRetainsSamplerAndLinkedVarying()
     {
         SpirvToWebGlTranslation translation = new SpirvCrossSampledImageTranslator().TranslateVertexFragment(Convert.FromBase64String(MeshVertex), Convert.FromBase64String(MeshFragment));

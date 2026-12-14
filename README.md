@@ -15,7 +15,7 @@ Language documentation: [hlsx.dev](https://hlsx.dev).
 | Hlsx.SpirvCross | SPIR-V translation for WebGL |
 | Hlsx.Cli | Command-line compiler and source inspection |
 
-The language and editor libraries target .NET Standard 2.1. Compiler libraries target .NET 8 and .NET 10. The CLI targets .NET 10. The editor uses [SyntaxTools](https://github.com/Hex-Coded/SyntaxTools) from NuGet.org.
+The language and editor libraries target .NET Standard 2.1. Compiler libraries target .NET Standard 2.1, .NET 8 and .NET 10. The Standard 2.1 compiler assemblies have been tested under modern .NET on Windows and Linux. Unity, Mono and IL2CPP runtime qualification is deferred. The CLI targets .NET 10. The editor uses [SyntaxTools](https://github.com/Hex-Coded/SyntaxTools) from NuGet.org.
 
 ## Build
 
@@ -26,6 +26,8 @@ dotnet restore HLSX.sln
 dotnet build HLSX.sln -c Release --no-restore
 dotnet test HLSX.sln -c Release --no-build --no-restore
 ```
+
+To test the Standard 2.1 compiler assemblies explicitly, run `dotnet test tests/Hlsx.Cli.Tests/Hlsx.Cli.Tests.csproj -c Release -p:HlsxUseNetStandard=true`.
 
 This builds managed source. Native compilation tests require the corresponding native compiler payload; unavailable native tests can be skipped. For native setup and mandatory native testing, see [Native provisioning](docs/Native-Provisioning.md). The native archives are not included in this repository and a public download location has not yet been configured.
 

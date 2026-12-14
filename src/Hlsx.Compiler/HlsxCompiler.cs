@@ -24,7 +24,8 @@ public static class HlsxCompiler
 
     public static HlsxCompilationResult Compile(string source, ShaderTarget target, string entryPoint, ShaderStage stage, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
         ValidateArguments(target, entryPoint, stage);
         HlsxCompilationContext context = new() { Stage = stage, CaptureReflection = captureReflection };
         if(string.IsNullOrWhiteSpace(source))
@@ -38,7 +39,8 @@ public static class HlsxCompiler
     /// GLSL ES uses HlsxPreparedWebGlCompiler instead.</summary>
     public static HlsxCompilationResult CompilePrepared(string source, ShaderTarget target, string entryPoint, ShaderStage stage, bool captureReflection = false)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
         ValidateArguments(target, entryPoint, stage);
         if(target == ShaderTarget.GlslEs)
             throw new ArgumentException("Prepared WebGL source requires the WebGL-specific emission path.", nameof(target));
@@ -61,7 +63,8 @@ public static class HlsxCompiler
 
     public static HlsxCompilationResult Compile(HlsxDocument document, ShaderTarget target, string entryPoint, ShaderStage stage, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(document);
+        if(document is null)
+            throw new ArgumentNullException(nameof(document));
         ValidateArguments(target, entryPoint, stage);
         HlsxCompilationContext context = new() { Stage = stage, CaptureReflection = captureReflection };
         if(string.IsNullOrWhiteSpace(document.Source))
@@ -75,7 +78,8 @@ public static class HlsxCompiler
 
     public static HlsxWebGlPipelineCompilationResult CompileWebGlPipeline(string source, string vertexEntryPoint, string fragmentEntryPoint, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
         ValidateGraphicsEntries(vertexEntryPoint, fragmentEntryPoint);
         HlsxCompilationContext context = new() { Stage = ShaderStage.Pixel, CaptureReflection = captureReflection };
         try
@@ -110,8 +114,9 @@ public static class HlsxCompiler
 
     public static HlsxGraphicsPipelineCompilationResult CompileGraphicsPipeline(string source, ShaderTarget target, string vertexEntryPoint, string fragmentEntryPoint, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        if(!Enum.IsDefined(target))
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(!Enum.IsDefined(typeof(ShaderTarget), target))
             throw new ArgumentOutOfRangeException(nameof(target));
         ValidateGraphicsEntries(vertexEntryPoint, fragmentEntryPoint);
         HlsxCompilationContext context = new() { Stage = ShaderStage.Pixel, CaptureReflection = captureReflection };
@@ -134,8 +139,9 @@ public static class HlsxCompiler
 
     public static HlsxGraphicsPipelineCompilationResult CompileGraphicsPipeline(string source, ShaderTarget target, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        if(!Enum.IsDefined(target))
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(!Enum.IsDefined(typeof(ShaderTarget), target))
             throw new ArgumentOutOfRangeException(nameof(target));
         HlsxCompilationContext context = new() { Stage = ShaderStage.Pixel, CaptureReflection = captureReflection };
         try { return GraphicsShaderCompilation.CompileGenerated(source, target, context); }
@@ -151,9 +157,11 @@ public static class HlsxCompiler
 
     public static HlsxGraphicsPipelineCompilationResult CompileMeshPipeline(string source, ShaderTarget target, HlsxMeshTransformBindings transforms, HlsxMeshInstanceBindings? instances, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(transforms);
-        if(!Enum.IsDefined(target))
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(transforms is null)
+            throw new ArgumentNullException(nameof(transforms));
+        if(!Enum.IsDefined(typeof(ShaderTarget), target))
             throw new ArgumentOutOfRangeException(nameof(target));
         HlsxCompilationContext context = new() { Stage = ShaderStage.Pixel, CaptureReflection = captureReflection };
         try { return GraphicsShaderCompilation.CompileMesh(source, target, transforms, instances, context); }
@@ -169,8 +177,9 @@ public static class HlsxCompiler
 
     public static HlsxMultipassCompilationResult CompileMultipass(string source, ShaderTarget target, bool captureReflection)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        if(!Enum.IsDefined(target))
+        if(source is null)
+            throw new ArgumentNullException(nameof(source));
+        if(!Enum.IsDefined(typeof(ShaderTarget), target))
             throw new ArgumentOutOfRangeException(nameof(target));
         HlsxCompilationContext context = new() { Stage = ShaderStage.Pixel, CaptureReflection = captureReflection };
         try { return MultipassShaderCompilation.Compile(source, target, context); }
@@ -195,19 +204,28 @@ public static class HlsxCompiler
 
     static void ValidateGraphicsEntries(string vertexEntryPoint, string fragmentEntryPoint)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(vertexEntryPoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fragmentEntryPoint);
+        if(vertexEntryPoint is null)
+            throw new ArgumentNullException(nameof(vertexEntryPoint));
+        if(string.IsNullOrWhiteSpace(vertexEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(vertexEntryPoint));
+        if(fragmentEntryPoint is null)
+            throw new ArgumentNullException(nameof(fragmentEntryPoint));
+        if(string.IsNullOrWhiteSpace(fragmentEntryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(fragmentEntryPoint));
         if(vertexEntryPoint == fragmentEntryPoint)
             throw new ArgumentException("Vertex and fragment entries must be distinct.", nameof(fragmentEntryPoint));
     }
 
     static void ValidateArguments(ShaderTarget target, string entryPoint, ShaderStage stage)
     {
-        if(!Enum.IsDefined(target))
+        if(!Enum.IsDefined(typeof(ShaderTarget), target))
             throw new ArgumentOutOfRangeException(nameof(target));
-        if(!Enum.IsDefined(stage))
+        if(!Enum.IsDefined(typeof(ShaderStage), stage))
             throw new ArgumentOutOfRangeException(nameof(stage));
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
+        if(entryPoint is null)
+            throw new ArgumentNullException(nameof(entryPoint));
+        if(string.IsNullOrWhiteSpace(entryPoint))
+            throw new ArgumentException("The value cannot be empty or whitespace.", nameof(entryPoint));
     }
 
     static bool IsToolFailure(Exception exception) => exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or FormatException or System.Security.SecurityException;

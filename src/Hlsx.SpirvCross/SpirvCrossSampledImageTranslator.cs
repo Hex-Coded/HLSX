@@ -23,9 +23,21 @@ public sealed class SpirvCrossSampledImageTranslator : ISpirvToWebGlTranslator
     {
         var vertex = TranslateStage(vertexSpirv, true, true);
         var fragment = TranslateStage(fragmentSpirv, false, true);
-        var blocks = WebGlUniformBlockReflection.ReadUniformBlocks(fragment.Source, fragmentSpirv).Concat(WebGlUniformBlockReflection.ReadUniformBlocks(vertex.Source, vertexSpirv)).DistinctBy(block => (block.Name, block.BindingPoint)).ToArray();
+        HashSet<(string, int)> blockKeys = new();
+        var blocks = WebGlUniformBlockReflection.ReadUniformBlocks(fragment.Source, fragmentSpirv).Concat(WebGlUniformBlockReflection.ReadUniformBlocks(vertex.Source, vertexSpirv)).Where(block => blockKeys.Add((block.Name, block.BindingPoint))).ToArray();
         (string vertexSource, string fragmentSource) = WebGlGlslSanitizer.NormalizeVertexFragment(vertex.Source, fragment.Source);
         return new(fragmentSource, blocks) { VertexSource = vertexSource, VertexSampledImages = vertex.Images, FragmentSampledImages = fragment.Images };
+    }
+
+    static string HashSamplerName(string identity)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(identity);
+#if NETSTANDARD2_1
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", string.Empty);
+#else
+        return Convert.ToHexString(SHA256.HashData(bytes));
+#endif
     }
 
     static (string Source, IReadOnlyList<TranslatedSampledImage> Images) TranslateStage(byte[] binary, bool vertex, bool linked)
@@ -35,23 +47,24 @@ public sealed class SpirvCrossSampledImageTranslator : ISpirvToWebGlTranslator
             throw new PlatformNotSupportedException("The native WebGL translator requires a little-endian host.");
         uint[] words = new uint[binary.Length / sizeof(uint)];
         Buffer.BlockCopy(binary, 0, words, 0, binary.Length);
+        SpirvCrossNativeApi api = SpirvCrossNativeApi.GetRequired();
         IntPtr context = IntPtr.Zero;
         try
         {
-            Check(spvc_context_create(out context), context, "create context");
-            Check(spvc_context_parse_spirv(context, words, (nuint)words.Length, out IntPtr ir), context, "parse SPIR-V");
-            Check(spvc_context_create_compiler(context, GlslBackend, ir, TakeOwnership, out IntPtr compiler), context, "create GLSL compiler");
-            Check(spvc_compiler_create_compiler_options(compiler, out IntPtr options), context, "create options");
-            Check(spvc_compiler_options_set_uint(options, GlslVersion, 300), context, "select GLSL version");
-            Check(spvc_compiler_options_set_bool(options, GlslEs, 1), context, "select GLSL ES");
-            Check(spvc_compiler_install_compiler_options(compiler, options), context, "install options");
+            Check(api, api.ContextCreate(out context), context, "create context");
+            Check(api, api.ContextParseSpirv(context, words, (nuint)words.Length, out IntPtr ir), context, "parse SPIR-V");
+            Check(api, api.ContextCreateCompiler(context, GlslBackend, ir, TakeOwnership, out IntPtr compiler), context, "create GLSL compiler");
+            Check(api, api.CompilerCreateCompilerOptions(compiler, out IntPtr options), context, "create options");
+            Check(api, api.CompilerOptionsSetUint(options, GlslVersion, 300), context, "select GLSL version");
+            Check(api, api.CompilerOptionsSetBool(options, GlslEs, 1), context, "select GLSL ES");
+            Check(api, api.CompilerInstallCompilerOptions(compiler, options), context, "install options");
             // ESSL 300 does not retain interstage locations. Assign common names
             // from the actual SPIR-V locations before the emitter drops them.
             if(linked)
-                NameVaryings(compiler, binary, vertex);
-            Check(spvc_compiler_build_dummy_sampler_for_combined_images(compiler, out uint dummySampler), context, "build dummy sampler");
-            Check(spvc_compiler_build_combined_image_samplers(compiler), context, "build combined samplers");
-            Check(spvc_compiler_get_combined_image_samplers(compiler, out IntPtr table, out nuint count), context, "read combined samplers");
+                NameVaryings(api, compiler, binary, vertex);
+            Check(api, api.CompilerBuildDummySamplerForCombinedImages(compiler, out uint dummySampler), context, "build dummy sampler");
+            Check(api, api.CompilerBuildCombinedImageSamplers(compiler), context, "build combined samplers");
+            Check(api, api.CompilerGetCombinedImageSamplers(compiler, out IntPtr table, out nuint count), context, "read combined samplers");
             int stride = Marshal.SizeOf<CombinedImageSampler>();
             if(count > (nuint)(int.MaxValue / stride) || (count != 0 && table == IntPtr.Zero))
                 throw new InvalidOperationException("Invalid SPIRV-Cross combined sampler table.");
@@ -73,13 +86,13 @@ public sealed class SpirvCrossSampledImageTranslator : ISpirvToWebGlTranslator
                 // Same authored pair gets the same name in either stage, even if
                 // the module-local IDs or physical descriptor locations differ.
                 // The remap table supplies identity; the name is only a GLSL label.
-                string name = "hlsxSampledImage_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(image.Name + "\0" + samplerName)));
+                string name = "hlsxSampledImage_" + HashSamplerName(image.Name + "\0" + samplerName);
                 if(!names.Add(name))
                     throw new InvalidOperationException("SPIRV-Cross returned a duplicate combined sampled-image identity.");
-                spvc_compiler_set_name(compiler, remap.CombinedId, name);
+                api.CompilerSetName(compiler, remap.CombinedId, name);
                 images.Add(new(name, remap.ImageId, samplerId) { ImageName = image.Name, SamplerName = samplerName });
             }
-            Check(spvc_compiler_compile(compiler, out IntPtr nativeSource), context, "emit GLSL ES");
+            Check(api, api.CompilerCompile(compiler, out IntPtr nativeSource), context, "emit GLSL ES");
             string source = Marshal.PtrToStringUTF8(nativeSource) ?? throw new InvalidOperationException("SPIRV-Cross returned no GLSL source.");
             var emittedNames = SamplerUniform.Matches(source).Select(match => match.Groups["name"].Value).ToArray();
             if(emittedNames.Length != names.Count || !names.SetEquals(emittedNames))
@@ -89,11 +102,11 @@ public sealed class SpirvCrossSampledImageTranslator : ISpirvToWebGlTranslator
         finally
         {
             if(context != IntPtr.Zero)
-                spvc_context_destroy(context);
+                api.ContextDestroy(context);
         }
     }
 
-    static void NameVaryings(IntPtr compiler, byte[] binary, bool vertex)
+    static void NameVaryings(SpirvCrossNativeApi api, IntPtr compiler, byte[] binary, bool vertex)
     {
         var entries = HlsxSpirvReflection.ReadEntryPointInterfaces(binary);
         if(entries.Count != 1 || entries[0].ExecutionModel != (vertex ? 0u : 4u))
@@ -107,17 +120,17 @@ public sealed class SpirvCrossSampledImageTranslator : ISpirvToWebGlTranslator
                 continue;
             if(element.Members.Count != 0 || element.Location is not uint location || element.Component.GetValueOrDefault() != 0 || element.Index.GetValueOrDefault() != 0 || !locations.Add(location))
                 throw new InvalidOperationException("WebGL sampled-image translation requires unambiguous flat interstage locations.");
-            spvc_compiler_set_name(compiler, variable.Id, $"hlsxVarying{location}");
+            api.CompilerSetName(compiler, variable.Id, $"hlsxVarying{location}");
         }
     }
 
     static bool IsBuiltIn(HlsxSpirvInterfaceElement element) => element.BuiltIn.HasValue || (element.Members.Count != 0 && element.Members.All(IsBuiltIn));
 
-    static void Check(int result, IntPtr context, string operation)
+    static void Check(SpirvCrossNativeApi api, int result, IntPtr context, string operation)
     {
         if(result == 0)
             return;
-        string? message = context == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(spvc_context_get_last_error_string(context));
+        string? message = context == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(api.ContextGetLastErrorString(context));
         throw new InvalidOperationException($"SPIRV-Cross could not {operation} ({result}): {message}");
     }
 }

@@ -150,6 +150,28 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         }
     }
 
+    [NativeSlangFact]
+    public void PreparedWebGlAcceptsOmittedAndNullVertexEntryPoint()
+    {
+        var omitted = HlsxPreparedWebGlCompiler.CompileSpirv(Source, "main");
+        var explicitNull = HlsxPreparedWebGlCompiler.CompileSpirv(Source, "main", null);
+        Assert.True(omitted.Succeeded, omitted.Diagnostics);
+        Assert.True(explicitNull.Succeeded, explicitNull.Diagnostics);
+        Assert.NotEmpty(omitted.FragmentSpirv!);
+        Assert.NotEmpty(explicitNull.FragmentSpirv!);
+        Assert.Null(omitted.VertexSpirv);
+        Assert.Null(explicitNull.VertexSpirv);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void PreparedWebGlRejectsNonNullBlankVertexEntryPoint(string vertexEntryPoint)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => HlsxPreparedWebGlCompiler.CompileSpirv(Source, "main", vertexEntryPoint));
+        Assert.Equal("vertexEntryPoint", exception.ParamName);
+    }
+
     [Fact]
     public void PreparedTranslationPreservesStageOrderAndRequiresEs300()
     {

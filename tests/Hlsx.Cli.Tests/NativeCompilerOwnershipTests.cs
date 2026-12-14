@@ -33,6 +33,17 @@ public sealed class NativeCompilerOwnershipTests
     }
 
     [NativeSlangFact]
+    public void MissingLibraryDoesNotPoisonNativeRuntime()
+    {
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing-native-library");
+        if(OperatingSystem.IsWindows())
+            Assert.Throws<InvalidOperationException>(() => SlangNativeRuntime.GetOrCreate(missing));
+        else
+            Assert.Throws<DllNotFoundException>(() => SlangNativeRuntime.GetOrCreate(missing));
+        AssertSpirv(SlangNativeRuntime.GetRequiredRuntime().EmitPixelSpirv(PixelSource, "main", SlangNativeSourceLanguage.Slang));
+    }
+
+    [NativeSlangFact]
     public void CanonicalRuntimeEmitsRealPixelAndVertexSpirv()
     {
         SlangNativeRuntime runtime = SlangNativeRuntime.GetRequiredRuntime();
@@ -54,6 +65,30 @@ public sealed class NativeCompilerOwnershipTests
         });
         Assert.Contains("Native Slang pixel compilation failed.", failure.Message, StringComparison.Ordinal);
         Assert.Contains("missingValue", failure.Message, StringComparison.Ordinal);
+    }
+
+    [NativeDxbcFact]
+    public void RawDxbcCompilationRecoversFromNativeCompilerErrors()
+    {
+        byte[] expected = SlangDxbcCompiler.CompileHlsl(PixelSource, "main", "ps_5_0", DefaultD3dCompilerFlags).ToArray();
+        AssertDxbc(expected);
+        for(int i = 0; i < 4; i++)
+        {
+            var failure = Assert.Throws<InvalidOperationException>(() => SlangDxbcCompiler.CompileHlsl("float4 main() : SV_TARGET { return missingValue; }", "main", "ps_5_0", DefaultD3dCompilerFlags));
+            Assert.Contains("D3DCompile failed", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("missingValue", failure.Message, StringComparison.Ordinal);
+            Assert.Equal(expected, SlangDxbcCompiler.CompileHlsl(PixelSource, "main", "ps_5_0", DefaultD3dCompilerFlags).ToArray());
+        }
+        AssertDxbc(SlangDxbcCompiler.CompileHlsl(VertexSource, "main", "vs_5_0", DefaultD3dCompilerFlags));
+        AssertDxbc(SlangDxbcCompiler.CompileHlsl(ComputeSource, "main", "cs_5_0", DefaultD3dCompilerFlags));
+    }
+
+    [Fact]
+    public void RawDxbcCompilationRejectsNonWindowsBeforeLoadingNativeLibrary()
+    {
+        if(OperatingSystem.IsWindows())
+            return;
+        Assert.Throws<PlatformNotSupportedException>(() => SlangDxbcCompiler.CompileHlsl(PixelSource, "main", "ps_5_0", DefaultD3dCompilerFlags));
     }
 
     static void AssertSpirv(SlangNativeBinaryEmissionResult result)

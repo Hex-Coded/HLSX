@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Hlsx.Language.Analysis;
 using Hlsx.Language.AutoParams;
@@ -96,7 +97,7 @@ internal static class GraphicsShaderCompilation
 
     static HlsxGraphicsPipelineCompilationResult EmitPreparedGraphicsPipeline(string preparedSource, ShaderTarget target, string vertexEntryPoint, string fragmentEntryPoint, HlsxCompilationContext context, HlsxVertexDeclaration? generatedVertex, HlsxMeshPipelineLayout? mesh)
     {
-        if(target == ShaderTarget.Dxbc && !OperatingSystem.IsWindows())
+        if(target == ShaderTarget.Dxbc && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             throw new PlatformNotSupportedException("DXBC emission requires the Windows D3DCompiler runtime.");
         SlangNativeGraphicsTarget nativeTarget = ShaderCompilation.ToNativeGraphicsTarget(target);
         SlangNativeRuntime runtime = SlangNativeRuntime.GetRequiredRuntime();

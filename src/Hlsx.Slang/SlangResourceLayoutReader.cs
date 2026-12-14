@@ -1,3 +1,4 @@
+using Hlsx.Interop;
 using System.Runtime.InteropServices;
 using ShaderUI.Core.Compilation.Slang;
 
@@ -37,7 +38,7 @@ internal sealed class SlangResourceLayoutReader
 
     internal IReadOnlyList<SlangResourceBinding> Read(nint programLayout, SlangNativeGraphicsTarget target)
     {
-        if(programLayout == nint.Zero)
+        if(programLayout == IntPtr.Zero)
             throw new InvalidOperationException("Slang returned no linked program layout.");
         List<SlangResourceBinding> bindings = new();
         HashSet<(SlangResourceBindingCategory Category, ulong Space, ulong Index)> locations = new();
@@ -50,14 +51,14 @@ internal sealed class SlangResourceLayoutReader
             var kind = (SlangResourceBindingKind)typeKind(type);
             // Restrict this first resource contract to explicit flat global declarations.
             // Nested parameter blocks and implicit global uniform groups need their own layout traversal.
-            if(!Enum.IsDefined(kind) || kind == SlangResourceBindingKind.Array)
+            if(!Enum.IsDefined(typeof(SlangResourceBindingKind), kind) || kind == SlangResourceBindingKind.Array)
                 throw new InvalidOperationException($"Target resource reflection does not yet support global parameter '{name}' (Slang type kind {(uint)kind}).");
             uint categories = categoryCount(type);
             List<SlangResourceBinding> parameterBindings = new();
             for(uint j = 0; j < categories; j++)
             {
                 var category = categoryByIndex(type, j);
-                if(!Enum.IsDefined(category))
+                if(!Enum.IsDefined(typeof(SlangResourceBindingCategory), category))
                     throw new InvalidOperationException($"Target resource reflection does not yet support binding category {(uint)category} on '{name}'.");
                 nuint bindingCount = size(type, category);
                 if(bindingCount == 0)
@@ -96,9 +97,9 @@ internal sealed class SlangResourceLayoutReader
         bindings.Remove(descriptors[0]);
     }
 
-    static bool IsUnknown(nuint value) => value == nuint.MaxValue || value == nuint.MaxValue - 1;
-    static nint Required(nint pointer) => pointer != nint.Zero ? pointer : throw new InvalidOperationException("Slang returned a null reflection object.");
-    static T Load<T>(nint library, string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
+    static bool IsUnknown(nuint value) => value == (~(nuint)0) || value == (~(nuint)0) - 1;
+    static nint Required(nint pointer) => pointer != IntPtr.Zero ? pointer : throw new InvalidOperationException("Slang returned a null reflection object.");
+    static T Load<T>(nint library, string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeModule.GetExport(library, name));
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate uint CountDelegate(nint value);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate nint IndexedPointerDelegate(nint value, uint index);
