@@ -1,0 +1,2 @@
+https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.win-x64/10.0.15/microsoft.netcore.app.runtime.win-x64.10.0.15.nupkg
+SHA-256: 7423F58917342B9E4BF276FB164D5726D2C90FE2FE989C552B9E39056256A035

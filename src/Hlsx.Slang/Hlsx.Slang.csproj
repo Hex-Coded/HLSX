@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <HlsxNativeRuntimeMode Condition="'$(HlsxNativeRuntimeMode)' == ''">Existing</HlsxNativeRuntimeMode>
+    <SlangRuntimeRoot Condition="'$(SlangRuntimeRoot)' == ''">$(MSBuildProjectDirectory)/../../native/slang/runtime</SlangRuntimeRoot>
+    <_SlangWindows Condition="'$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows')))">true</_SlangWindows>
+    <_SlangLinux Condition="'$(RuntimeIdentifier)' == 'linux-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">true</_SlangLinux>
+    <_SlangPayload Condition="'$(_SlangLinux)' == 'true'">$(SlangRuntimeRoot)/linux-x64</_SlangPayload>
+    <_SlangPayload Condition="'$(_SlangPayload)' == ''">$(SlangRuntimeRoot)</_SlangPayload>
+    <!-- Existing source-development payload remains the default. Provisioned mode is explicit. -->
+    <_HlsxProvisionedRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_HlsxProvisionedRid>
+    <!-- A distro-built SDK may report ubuntu.<version>-x64; use its portable ABI RID. -->
+    <_HlsxProvisionedRid Condition="'$(_HlsxProvisionedRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_HlsxProvisionedRid>
+    <_SlangPayload Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned'">$(MSBuildProjectDirectory)/../../native/provisioned/payloads/$(_HlsxProvisionedRid)</_SlangPayload>
+    <_SlangWindows Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned'">false</_SlangWindows>
+    <_SlangLinux Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned'">false</_SlangLinux>
+    <_SlangWindows Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_HlsxProvisionedRid)' == 'win-x64'">true</_SlangWindows>
+    <_SlangLinux Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_HlsxProvisionedRid)' == 'linux-x64'">true</_SlangLinux>
+    <Authors>HLSX contributors</Authors>
+    <Description>Managed Slang and DirectX shader compilation integration for HLSX. Native runtime packages are distributed separately.</Description>
+    <PackageProjectUrl>https://hlsx.dev</PackageProjectUrl>
+    <PackageTags>shader;slang;dxil;spirv</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.D3DCompiler" />
+    <InternalsVisibleTo Include="ShaderUI" />
+    <InternalsVisibleTo Include="ShaderUI.Tests" />
+    <InternalsVisibleTo Include="Hlsx.Cli.Tests" />
+    <Content Include="$(_SlangPayload)/**/*" Exclude="$(SlangRuntimeRoot)/linux-x64/**/*" Condition="'$(_SlangWindows)' == 'true'">
+      <Link>Toolchains/Slang/runtime/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>Toolchains/Slang/runtime/%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Pack>false</Pack>
+    </Content>
+    <Content Include="$(_SlangPayload)/**/*" Condition="'$(_SlangLinux)' == 'true'">
+      <Link>Toolchains/Slang/runtime/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>Toolchains/Slang/runtime/%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Pack>false</Pack>
+    </Content>
+  </ItemGroup>
+  <Target Name="ValidateHlsxNativeRuntimeMode" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(HlsxNativeRuntimeMode)' != 'Existing' And '$(HlsxNativeRuntimeMode)' != 'Provisioned'" Text="Unknown HlsxNativeRuntimeMode: $(HlsxNativeRuntimeMode)." />
+    <Error Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_SlangWindows)' != 'true' And '$(_SlangLinux)' != 'true'" Text="Provisioned HLSX runtime supports win-x64 and linux-x64 only (selected '$(_HlsxProvisionedRid)'; RuntimeIdentifier='$(RuntimeIdentifier)'; SDK portable RID='$(NETCoreSdkPortableRuntimeIdentifier)'; SDK RID='$(NETCoreSdkRuntimeIdentifier)')." />
+    <Error Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And !Exists('$(_SlangPayload)/provisioning.json')" Text="Provision the native runtime from the HLSX root: dotnet run --file tools/ProvisionNative.cs" />
+    <Error Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_SlangWindows)' == 'true' And (!Exists('$(_SlangPayload)/dxcompiler.dll') Or !Exists('$(_SlangPayload)/dxc.exe') Or !Exists('$(_SlangPayload)/dxv.exe') Or !Exists('$(_SlangPayload)/slangc.exe') Or (!Exists('$(_SlangPayload)/slang.dll') And !Exists('$(_SlangPayload)/slang-compiler.dll')))" Text="Provisioned Windows runtime is incomplete." />
+    <Error Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_SlangLinux)' == 'true' And (!Exists('$(_SlangPayload)/lib/libdxcompiler.so') Or !Exists('$(_SlangPayload)/bin/dxc') Or !Exists('$(_SlangPayload)/bin/dxv'))" Text="Provisioned Linux DXC runtime is incomplete." />
+    <Error Condition="'$(HlsxNativeRuntimeMode)' == 'Provisioned' And '$(_SlangLinux)' == 'true' And (!Exists('$(_SlangPayload)/slangc') Or (!Exists('$(_SlangPayload)/libslang.so') And !Exists('$(_SlangPayload)/libslang-compiler.so') And !Exists('$(_SlangPayload)/libslang-compiler.so.2026.14.1') And !Exists('$(_SlangPayload)/libslang-compiler.so.0.2026.14.1')))" Text="Provisioned Linux Slang runtime is incomplete." />
+  </Target>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../../docs/package/README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

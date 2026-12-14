@@ -1,0 +1,2 @@
+https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.linux-x64/10.0.16/microsoft.netcore.app.runtime.linux-x64.10.0.16.nupkg
+SHA-256: 6A811607EE89E2927046BF0786CF8C8D0ACBB884DBD2A6606CAC3AD6F0BA234D

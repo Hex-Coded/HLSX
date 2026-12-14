@@ -1,0 +1,4 @@
+Silk.NET.SPIRV.Cross.Native 2.23.0
+Package revision: 94605142f7b7bd6e69c9201e8e721d245c69eb7e
+Submodule API: https://api.github.com/repos/dotnet/Silk.NET/contents/build/submodules/SPIRV-Cross?ref=94605142f7b7bd6e69c9201e8e721d245c69eb7e
+Upstream revision: 998146d76fc5cbb2726f44c55e25fa28a573a782

@@ -1,0 +1,1 @@
+https://api.github.com/repos/amerkoleci/Vortice.Mathematics/contents?ref=7a17c60476a9672de833b5e5da1f3911498a1b02

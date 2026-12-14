@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>hlsx</AssemblyName>
+    <RootNamespace>Hlsx.Cli</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0-dev</Version>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Hlsx.Language/Hlsx.Language.csproj" />
+    <ProjectReference Include="../Hlsx.Slang/Hlsx.Slang.csproj" />
+    <ProjectReference Include="../Hlsx.Compiler/Hlsx.Compiler.csproj" />
+    <InternalsVisibleTo Include="Hlsx.Cli.Tests" />
+  </ItemGroup>
+</Project>

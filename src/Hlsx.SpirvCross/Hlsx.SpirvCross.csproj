@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <Authors>HLSX contributors</Authors>
+    <Description>SPIR-V translation and WebGL shader resource reflection for HLSX.</Description>
+    <PackageProjectUrl>https://hlsx.dev</PackageProjectUrl>
+    <PackageTags>shader;spirv;webgl;glsl</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Hlsx.Language/Hlsx.Language.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.SPIRV.Cross.Native" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../../docs/package/README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
